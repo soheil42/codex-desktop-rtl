@@ -1,28 +1,46 @@
-# Codex Desktop Smart RTL
+<div dir="rtl">
 
-Automatically finds the official macOS ChatGPT/Codex app and adds smart RTL support. By default it creates a separate `ChatGPT-RTL.app`; an opt-in in-place mode patches the existing app with a restorable backup.
+[English README / نسخهٔ انگلیسی](README.en.md)
 
-![ChatGPT RTL application icon](assets/chatgpt-rtl.png)
+# راست‌چین هوشمند برای Codex دسکتاپ
 
-The patch detects the first strong character in each message or editor. Persian, Arabic, Hebrew, and related scripts become RTL and right-aligned; English stays LTR. Code blocks, inline code, paths, and terminal-like content remain LTR.
+اگه توی نسخهٔ مک ChatGPT/Codex فارسی می‌نویسی و متن‌ها چپ‌چین و به‌هم‌ریخته نمایش داده می‌شن، این ابزار برای همینه. خودش برنامه رو پیدا می‌کنه و پشتیبانی هوشمند RTL رو به ورودی‌ها و پیام‌ها اضافه می‌کنه.
 
-## Install
+![آیکن برنامهٔ ChatGPT RTL](assets/chatgpt-rtl.png)
 
-Requires macOS and Node.js 20 or newer. Download or clone the repository, then run:
+این پچ جهت هر متن رو از روی اولین حرف اصلیش تشخیص می‌ده. فارسی، عربی، عبری و زبان‌های مشابه راست‌چین می‌شن؛ متن انگلیسی، کدها، مسیر فایل‌ها و دستورهای ترمینال همون چپ‌چین باقی می‌مونن.
+
+## نصب راحت
+
+به macOS و Node.js نسخهٔ ۲۰ یا جدیدتر نیاز داری. پروژه رو دانلود یا clone کن و داخل پوشه‌اش این دستور رو بزن:
+
+</div>
 
 ```bash
 ./install.sh
 ```
 
-The script installs its small dependency, finds ChatGPT automatically, requests administrator permission when `/Applications` needs it, creates the RTL edition, and opens it.
+<div dir="rtl">
 
-To patch the existing app instead:
+همین! اسکریپت وابستگی کوچیکش رو نصب می‌کنه، برنامهٔ ChatGPT رو خودش پیدا می‌کنه، اگه لازم باشه دسترسی ادمین می‌گیره، نسخهٔ RTL رو می‌سازه و بازش می‌کنه.
+
+حالت پیش‌فرض یه برنامهٔ جدا به اسم `ChatGPT-RTL.app` کنار برنامهٔ اصلی می‌سازه و اصلاً به نسخهٔ اصلی دست نمی‌زنه.
+
+اگه می‌خوای خود برنامهٔ فعلی پچ بشه و نسخهٔ جدا ساخته نشه، از این دستور استفاده کن:
+
+</div>
 
 ```bash
 ./install.sh install --in-place
 ```
 
-For a global CLI command:
+<div dir="rtl">
+
+قبل از پچ مستقیم، ابزار از فایل‌های اصلی بکاپ می‌گیره تا هر وقت خواستی بتونی برگردی.
+
+## نصب دستور سراسری CLI
+
+</div>
 
 ```bash
 npm install
@@ -30,32 +48,59 @@ npm link
 codex-rtl install
 ```
 
-The default command copies the app, adds the included RTL-badged icon, assigns it the distinct bundle identifier `com.openai.codex.rtl`, ad-hoc signs it, and launches it.
+<div dir="rtl">
 
-## Commands
+## دستورها
+
+</div>
 
 ```bash
-codex-rtl install                  # create ChatGPT-RTL.app
-codex-rtl install --in-place       # patch the existing ChatGPT.app
-codex-rtl install --force          # rebuild after an app update
-codex-rtl install --no-launch      # install without opening
-codex-rtl status
-codex-rtl restore                  # remove only ChatGPT-RTL.app
-codex-rtl restore --in-place       # restore the original ChatGPT.app files
-codex-rtl --help
+codex-rtl install                  # ساخت ChatGPT-RTL.app جدا
+codex-rtl install --in-place       # پچ کردن خود ChatGPT.app
+codex-rtl install --force          # ساخت دوباره بعد از آپدیت برنامه
+codex-rtl install --no-launch      # نصب بدون باز کردن برنامه
+codex-rtl status                   # نمایش وضعیت پچ
+codex-rtl restore                  # حذف نسخهٔ جداگانهٔ RTL
+codex-rtl restore --in-place       # برگردوندن فایل‌های اصلی برنامه
+codex-rtl --help                   # راهنما
 ```
 
-The CLI finds ChatGPT/Codex in `/Applications` or `~/Applications`. Custom locations are supported with `--source` and `--target`.
+<div dir="rtl">
 
-The in-place mode stores a backup beside the app as `ChatGPT.app.codex-rtl-backup` before changing anything. Keep the app closed while patching or restoring, and retain that backup until you no longer need to restore.
+برنامه به‌صورت خودکار داخل `/Applications` و `~/Applications` دنبالش می‌گرده. برای مسیر دلخواه هم می‌تونی از `--source` و `--target` استفاده کنی.
 
-## Notes
+## چند نکتهٔ مهم
 
-- Re-run `codex-rtl install --force` after the official app updates.
-- The clone is ad-hoc signed because changing packaged resources invalidates the vendor signature.
-- macOS may ask for permissions again because the RTL copy has a separate identity.
-- Quit ChatGPT-RTL before rebuilding it.
+- موقع پچ یا restore کردن، برنامهٔ ChatGPT/Codex رو کامل ببند.
+- بعد از آپدیت رسمی برنامه، دوباره `codex-rtl install --force` رو اجرا کن.
+- در حالت `--in-place` بکاپ کنار برنامه و با اسم `ChatGPT.app.codex-rtl-backup` ذخیره می‌شه؛ تا وقتی احتمال می‌دی بخوای برگردی، پاکش نکن.
+- چون فایل‌های برنامه تغییر می‌کنن، امضای رسمی سازنده معتبر نمی‌مونه و ابزار نسخهٔ پچ‌شده رو با امضای ad-hoc امضا می‌کنه.
+- ممکنه macOS برای نسخهٔ RTL دوباره بعضی دسترسی‌ها رو ازت بخواد.
 
-## Disclaimer
+## رفع تغییرات
 
-This is an unofficial community project and is not affiliated with or endorsed by OpenAI. Patching invalidates the vendor signature, so the CLI ad-hoc signs the result. Review the source before using in-place mode.
+اگه نسخهٔ جدا ساخته بودی:
+
+</div>
+
+```bash
+./install.sh restore
+```
+
+<div dir="rtl">
+
+اگه خود برنامه رو با `--in-place` پچ کرده بودی:
+
+</div>
+
+```bash
+./install.sh restore --in-place
+```
+
+<div dir="rtl">
+
+## توضیح حقوقی
+
+این یه پروژهٔ غیررسمی و کامیونیتی‌محوره و وابستگی یا تأییدی از طرف OpenAI نداره. قبل از استفاده از حالت `--in-place` بهتره کد پروژه رو یه نگاه بندازی.
+
+</div>
