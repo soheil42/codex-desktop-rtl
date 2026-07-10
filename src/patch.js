@@ -1,11 +1,11 @@
-import { access, cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readFile, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { extractAll, createPackage } from "@electron/asar";
+import { extractAll, extractFile, createPackage } from "@electron/asar";
 import { injectedCss, injectedScript } from "./injected.js";
 
 const MARKER = ".codex-rtl.json";
@@ -24,8 +24,30 @@ function run(command, args) {
   });
 }
 
+function commandSucceeds(command, args) {
+  return new Promise(resolvePromise => {
+    const child = spawn(command, args, { stdio: "ignore" });
+    child.once("error", () => resolvePromise(false));
+    child.once("exit", code => resolvePromise(code === 0));
+  });
+}
+
+function formatGiB(bytes) {
+  return `${(bytes / (1024 ** 3)).toFixed(1)} GB`;
+}
+
+async function requireFreeSpace(inPlace) {
+  const filesystem = await statfs(tmpdir());
+  const available = Number(filesystem.bavail) * Number(filesystem.bsize);
+  const required = (inPlace ? 2 : 4) * 1024 ** 3;
+  if (available < required) {
+    throw new Error(`Not enough free disk space. ${formatGiB(available)} is available; ${formatGiB(required)} is required for a safe ${inPlace ? "in-place patch" : "app copy"}. Free some space and try again.`);
+  }
+}
+
 export async function discoverSource() {
-  const roots = ["/Applications", join(homedir(), "Applications")];
+  const sudoHome = process.env.SUDO_USER ? join("/Users", process.env.SUDO_USER) : null;
+  const roots = ["/Applications", join(homedir(), "Applications"), ...(sudoHome ? [join(sudoHome, "Applications")] : [])];
   const preferred = ["ChatGPT.app", "Codex.app"];
   const candidates = [];
   for (const root of roots) {
@@ -71,8 +93,8 @@ async function restoreInPlace(target) {
   await cp(join(backup, "Info.plist"), join(target, "Contents/Info.plist"));
   await rm(join(target, "Contents/Resources/codex-rtl.icns"), { force: true });
   await rm(join(target, "Contents/Resources", MARKER), { force: true });
-  await rm(backup, { recursive: true, force: true });
   await run("codesign", ["--force", "--sign", "-", "--preserve-metadata=entitlements,requirements,flags,runtime", target]);
+  await rm(backup, { recursive: true, force: true });
 }
 
 export async function install({ source, target, inPlace = false, force, launch, reporter }) {
@@ -82,6 +104,11 @@ export async function install({ source, target, inPlace = false, force, launch, 
   reporter?.({ type: "info", label: "Output", value: target });
   reporter?.({ type: "info", label: "Mode", value: inPlace ? "Patch existing app (backup enabled)" : "Create separate RTL app" });
   if (!(await exists(join(source, "Contents/Resources/app.asar")))) throw new Error(`No Electron app.asar found in ${source}`);
+  const executableName = basename(source, ".app");
+  if (await commandSucceeds("pgrep", ["-x", executableName])) {
+    throw new Error(`${executableName} is running. Quit it completely, then run the patch again.`);
+  }
+  await requireFreeSpace(inPlace);
   if (!inPlace && source === target) throw new Error("Source and target must differ unless --in-place is used.");
   if (!inPlace && await exists(target)) {
     if (!force) throw new Error(`${target} already exists. Use --force to rebuild it.`);
@@ -90,6 +117,9 @@ export async function install({ source, target, inPlace = false, force, launch, 
   if (inPlace && await exists(join(target, "Contents/Resources", MARKER))) {
     if (!force) throw new Error(`${target} is already patched. Restore it first or use --force.`);
     await restoreInPlace(target);
+  }
+  if (inPlace && await exists(`${target}${BACKUP_SUFFIX}`)) {
+    throw new Error(`A recovery backup already exists at ${target}${BACKUP_SUFFIX}. Run “./install.sh restore --in-place” before patching again.`);
   }
 
   const work = join(tmpdir(), `codex-rtl-${randomUUID()}`);
@@ -110,6 +140,8 @@ export async function install({ source, target, inPlace = false, force, launch, 
       await stage(reporter, "Copying the original application", () => cp(source, target, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true }));
     }
     const asar = join(target, "Contents/Resources/app.asar");
+    const patchedAsar = join(work, "patched.asar");
+    const stagedAsar = `${asar}.codex-rtl-new`;
     await mkdir(extracted, { recursive: true });
     await stage(reporter, "Unpacking application resources", () => extractAll(asar, extracted));
     const packagePath = join(extracted, "package.json");
@@ -119,8 +151,13 @@ export async function install({ source, target, inPlace = false, force, launch, 
     pkg.main = "codex-rtl-bootstrap.cjs";
     await writeFile(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
     await writeFile(join(extracted, pkg.main), bootstrap(originalMain));
-    await rm(asar, { force: true });
-    await stage(reporter, "Injecting smart RTL support", () => createPackage(extracted, asar));
+    await stage(reporter, "Building and validating smart RTL resources", async () => {
+      await createPackage(extracted, patchedAsar);
+      const patchedPackage = JSON.parse(extractFile(patchedAsar, "package.json").toString("utf8"));
+      if (patchedPackage.main !== "codex-rtl-bootstrap.cjs") throw new Error("Patched ASAR validation failed.");
+      await cp(patchedAsar, stagedAsar);
+      await rename(stagedAsar, asar);
+    });
 
     const plist = join(target, "Contents/Info.plist");
     await stage(reporter, "Applying the RTL identity and icon", async () => {
@@ -144,8 +181,13 @@ export async function install({ source, target, inPlace = false, force, launch, 
     reporter?.({ type: "success", label: target, title: inPlace ? "Existing app patched successfully" : "ChatGPT-RTL is ready" });
     if (launch) await stage(reporter, "Launching ChatGPT-RTL", () => run("open", ["-n", target]));
   } catch (error) {
-    if (inPlace && backupCreated) await restoreInPlace(target).catch(() => {});
+    await rm(join(target, "Contents/Resources/app.asar.codex-rtl-new"), { force: true }).catch(() => {});
+    let rollbackError;
+    if (inPlace && backupCreated) {
+      try { await restoreInPlace(target); } catch (restoreError) { rollbackError = restoreError; }
+    }
     else if (!inPlace) await rm(target, { recursive: true, force: true }).catch(() => {});
+    if (rollbackError) throw new Error(`${error.message}\nAutomatic rollback also failed: ${rollbackError.message}\nBackup retained at ${target}${BACKUP_SUFFIX}`);
     throw error;
   } finally {
     await rm(work, { recursive: true, force: true });
@@ -163,6 +205,11 @@ export async function status({ target, source, inPlace = false }) {
 export async function restore({ target, source, inPlace = false }) {
   source = source ? resolve(source) : await discoverSource();
   target = resolve(target || (inPlace ? source : join(dirname(source), `${basename(source, ".app")}-RTL.app`)));
+  if (inPlace && await exists(`${target}${BACKUP_SUFFIX}`)) {
+    await restoreInPlace(target);
+    console.log(`Restored the original application at ${target}.`);
+    return;
+  }
   const marker = join(target, "Contents/Resources", MARKER);
   if (!(await exists(marker))) throw new Error(`Refusing to remove unrecognized app at ${target}`);
   const metadata = JSON.parse(await readFile(marker, "utf8"));

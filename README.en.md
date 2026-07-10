@@ -51,10 +51,22 @@ The in-place mode stores a backup beside the app as `ChatGPT.app.codex-rtl-backu
 
 ## Notes
 
+- Quit ChatGPT/Codex completely before patching or restoring.
+- Keep at least 2 GB free for in-place mode or 4 GB for creating a separate copy. The CLI checks this before making changes.
 - Re-run `codex-rtl install --force` after the official app updates.
 - The clone is ad-hoc signed because changing packaged resources invalidates the vendor signature.
 - macOS may ask for permissions again because the RTL copy has a separate identity.
 - Quit ChatGPT-RTL before rebuilding it.
+
+## Recovery
+
+If Electron's default welcome screen appears, the app archive is missing or invalid. Quit the app and run:
+
+```bash
+./install.sh restore --in-place
+```
+
+The patcher keeps the recovery backup until the original archive has been restored and the app has been signed successfully.
 
 ## Disclaimer
 
