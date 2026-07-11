@@ -32,13 +32,11 @@ export const injectedScript = String.raw`(() => {
   const CODE = 'pre, code, [class*="hljs" i], [class*="language-" i], [class*="code-block" i], [class*="codeblock" i]';
   const IGNORE_TEXT = CODE + ', kbd, samp';
 
-  // A code block is anything rendered as preformatted monospace text. Detecting
-  // it by computed style keeps this working no matter what tag or class the app
-  // wraps its code in.
+  // A code block is a <pre>/<code> element or a wrapper the app tags with a
+  // code-ish class. Kept selector-only (no getComputedStyle) so it stays cheap
+  // enough to run on every keystroke without janking the editor.
   function isCode(element) {
-    if (element.tagName === 'PRE' || element.tagName === 'CODE') return true;
-    const style = getComputedStyle(element);
-    return /^pre/.test(style.whiteSpace) && /mono|menlo|consolas|courier|"sfmono|source code|roboto mono/i.test(style.fontFamily);
+    return element.tagName === 'PRE' || element.tagName === 'CODE' || element.matches(CODE);
   }
 
   function forceLtr(element) {
@@ -48,6 +46,12 @@ export const injectedScript = String.raw`(() => {
 
   function apply(element) {
     if (!(element instanceof HTMLElement) || element.closest(SKIP)) return;
+    // Never rewrite nodes *inside* an editor. Editors like ProseMirror manage
+    // their own DOM and revert foreign attributes, which turns our mutation
+    // observer into an infinite loop. Only the editor's own root is handled,
+    // driven by the input/focusin listeners below.
+    const host = element.closest(EDITABLE);
+    if (host && host !== element) return;
     if (isCode(element)) { forceLtr(element); return; }
     const editable = element.matches(EDITABLE);
     const dir = editable
