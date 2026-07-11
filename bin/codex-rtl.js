@@ -10,6 +10,7 @@ const reporter = event => {
   if (event.type === "start") console.log(`  ${c("36", "◆")} ${event.label}…`);
   if (event.type === "done") console.log(`  ${c("32", "✓")} ${event.label} ${c("2", `(${(event.duration / 1000).toFixed(1)}s)`)}`);
   if (event.type === "fail") console.log(`  ${c("31", "✗")} ${event.label}`);
+  if (event.type === "warning") console.log(`  ${c("33", "!")} ${event.label}`);
   if (event.type === "success") console.log(`\n${c("32;1", `  ✓ ${event.title}`)}\n  ${event.label}\n`);
 };
 

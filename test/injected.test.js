@@ -12,3 +12,9 @@ test("CSS preserves LTR code", () => {
   assert.match(injectedCss, /pre, code/);
   assert.match(injectedCss, /direction: ltr !important/);
 });
+
+test("script skips sidebar and navigation chrome", () => {
+  assert.match(injectedScript, /const SKIP = '[^']*\bnav\b[^']*'/);
+  assert.match(injectedScript, /const SKIP = '[^']*\baside\b[^']*'/);
+  assert.match(injectedScript, /const SKIP = '[^']*sidebar[^']*'/);
+});
